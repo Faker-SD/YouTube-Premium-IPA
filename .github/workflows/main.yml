@@ -144,14 +144,18 @@ jobs:
           unzip -q youtube.ipa -d ipa_tmp
           plist="$(find ipa_tmp/Payload -maxdepth 1 -name '*.app' | head -n 1)/Info.plist"
           python3 - "$plist" <<'EOF'
-          import plistlib, sys
+          import plistlib, sys, os
           path = sys.argv[1]
           with open(path, 'rb') as f:
               info = plistlib.load(f)
           info.pop('UIDesignRequiresCompatibility', None)
           info['NSFaceIDUsageDescription'] = 'Face ID is required to authenticate.'
+          # Número de build único para que Feather detecte cada update
+          info['CFBundleVersion'] = '${{ github.run_number }}'
           with open(path, 'wb') as f:
               plistlib.dump(info, f, fmt=plistlib.FMT_BINARY)
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f"YT_VERSION={info.get('CFBundleShortVersionString', '0')}\n")
           EOF
           rm youtube.ipa
           (cd ipa_tmp && zip -qry ../youtube.ipa .)
@@ -174,7 +178,22 @@ jobs:
           tag_name: ${{ steps.names.outputs.tag }}
           name: ${{ steps.names.outputs.title }}
           files: ${{ steps.names.outputs.file }}
-          draft: true
+          draft: false
+          make_latest: true
+
+      - name: Update Feather source (source.json)
+        run: |
+          url="https://github.com/${{ github.repository }}/releases/download/${{ steps.names.outputs.tag }}/${{ steps.names.outputs.file }}"
+          python3 .github/scripts/update_source.py "${{ steps.names.outputs.file }}" "$YT_VERSION" "${{ github.run_number }}" "$url" "${{ inputs.bundle_id }}" "${{ inputs.display_name }}" "${{ github.repository }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add source.json
+          git commit -m "Update source.json: build ${{ github.run_number }}"
+          for i in 1 2 3; do
+            git pull --rebase --quiet origin ${{ github.ref_name }} && git push origin HEAD:${{ github.ref_name }} && break
+            sleep 5
+          done
+          echo "::notice::Fuente para Feather: https://raw.githubusercontent.com/${{ github.repository }}/main/source.json"
 
       - name: Output Release URL
         run: |
