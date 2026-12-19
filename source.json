@@ -9,6 +9,13 @@
       "bundleIdentifier": "com.google.ios.youtube",
       "versions": [
         {
+          "version": "21.13.6.11",
+          "date": "2026-12-19T15:18:12Z",
+          "localizedDescription": "Build #11 (YouTube 21.13.6)",
+          "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-11/YouTubePlus_6.0.ipa",
+          "size": 126552573
+        },
+        {
           "version": "21.13.6.10",
           "date": "2026-12-19T15:15:59Z",
           "localizedDescription": "Build #10 (YouTube 21.13.6)",
@@ -74,10 +81,10 @@
       "iconURL": "https://raw.githubusercontent.com/Faker-SD/YouTube-Premium-IPA/main/Resources/icon.png",
       "tintColor": "#FF0033",
       "category": "entertainment",
-      "version": "21.13.6.10",
-      "versionDate": "2026-12-19T15:15:59Z",
-      "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-10/YouTubePlus_6.0.ipa",
-      "size": 129188771
+      "version": "21.13.6.11",
+      "versionDate": "2026-12-19T15:18:12Z",
+      "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-11/YouTubePlus_6.0.ipa",
+      "size": 126552573
     }
   ],
   "news": []
