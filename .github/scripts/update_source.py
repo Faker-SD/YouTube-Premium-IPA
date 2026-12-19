@@ -43,10 +43,9 @@ app.update({
     "category": "entertainment",
 })
 
-# Feather detecta updates comparando este texto con la versión que instaló
-# desde la fuente, así que basta con que sea único por build (ej. 21.13.6-b3).
-# No se toca el Info.plist de la app: cambiar CFBundleVersion rompe el login.
-version = f"{yt_version}-b{build}"
+# Debe coincidir con CFBundleShortVersionString de la IPA (ej. 21.13.6.8):
+# así Feather detecta el update e iOS lo ve como versión nueva.
+version = f"{yt_version}.{build}"
 date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 entry = {
     "version": version,

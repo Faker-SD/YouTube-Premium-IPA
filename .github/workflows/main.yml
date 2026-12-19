@@ -174,10 +174,15 @@ jobs:
               info = plistlib.load(f)
           info.pop('UIDesignRequiresCompatibility', None)
           info['NSFaceIDUsageDescription'] = 'Face ID is required to authenticate.'
+          # Versión única por build (ej. 21.13.6.8) para que iOS acepte instalar encima.
+          # ShortsHoldSpeed hace que YouTube siga viendo su versión real (SHSRealVersion).
+          real = info.get('SHSRealVersion') or info.get('CFBundleShortVersionString', '0')
+          info['SHSRealVersion'] = real
+          info['CFBundleShortVersionString'] = f"{real}.${{ github.run_number }}"
           with open(path, 'wb') as f:
               plistlib.dump(info, f, fmt=plistlib.FMT_BINARY)
           with open(os.environ['GITHUB_ENV'], 'a') as env:
-              env.write(f"YT_VERSION={info.get('CFBundleShortVersionString', '0')}\n")
+              env.write(f"YT_VERSION={real}\n")
           EOF
           rm youtube.ipa
           (cd ipa_tmp && zip -qry ../youtube.ipa .)

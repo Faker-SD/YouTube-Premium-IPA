@@ -174,3 +174,33 @@ static UILabel *SHSBadge(UIView *host) {
         }
     }
 }
+
+// Versión: la IPA lleva una versión única por build (ej. 21.13.6.8) para que
+// iOS deje instalar los updates encima. Dentro de la app se devuelve la versión
+// real (SHSRealVersion) para que YouTube y el login de Google no noten el cambio.
+%hook NSBundle
+
+- (id)objectForInfoDictionaryKey:(NSString *)key {
+    if (self == [NSBundle mainBundle] && [key isEqualToString:@"CFBundleShortVersionString"]) {
+        id real = %orig(@"SHSRealVersion");
+        if ([real isKindOfClass:[NSString class]]) return real;
+    }
+    return %orig;
+}
+
+- (NSDictionary *)infoDictionary {
+    NSDictionary *d = %orig;
+    if (self != [NSBundle mainBundle]) return d;
+    NSString *real = d[@"SHSRealVersion"];
+    if (![real isKindOfClass:[NSString class]] || [d[@"CFBundleShortVersionString"] isEqual:real]) return d;
+    static NSDictionary *patched = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSMutableDictionary *m = [d mutableCopy];
+        m[@"CFBundleShortVersionString"] = real;
+        patched = [m copy];
+    });
+    return patched;
+}
+
+%end
