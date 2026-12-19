@@ -79,7 +79,7 @@ on:
 
       bundle_id:
         description: "BundleID (Optional)"
-        default: "com.google.ios.youtube"
+        default: "com.fakersd.youtube"
         required: true
         type: string
 
@@ -205,7 +205,7 @@ jobs:
             [ -f "$f" ] && [ "$f" != "ytplus.deb" ] && tweaks="$tweaks $f"
           done
           echo "Tweaks a inyectar: $tweaks"
-          cyan -i youtube.ipa -o ${{ steps.names.outputs.file }} -uwef $tweaks -n "${{ inputs.display_name || 'YouTube' }}" -b ${{ inputs.bundle_id || 'com.google.ios.youtube' }}
+          cyan -i youtube.ipa -o ${{ steps.names.outputs.file }} -uwef $tweaks -n "${{ inputs.display_name || 'YouTube' }}" -b ${{ inputs.bundle_id || 'com.fakersd.youtube' }}
           # Quitar datos de licencia de la App Store (SC_Info) y sobrantes de cyan:
           # pueden hacer que iOS rechace instalar los updates encima.
           zip -q -d "${{ steps.names.outputs.file }}" 'Payload/*.app/SC_Info/*' 'Payload/*.app/Frameworks/*/SC_Info/*' 'Payload/*.app/cyan.entitlements' || true
@@ -223,7 +223,7 @@ jobs:
       - name: Update Feather source (source.json)
         run: |
           url="https://github.com/${{ github.repository }}/releases/download/${{ steps.names.outputs.tag }}/${{ steps.names.outputs.file }}"
-          python3 .github/scripts/update_source.py "${{ steps.names.outputs.file }}" "$YT_VERSION" "${{ github.run_number }}" "$url" "${{ inputs.bundle_id || 'com.google.ios.youtube' }}" "${{ inputs.display_name || 'YouTube' }}" "${{ github.repository }}"
+          python3 .github/scripts/update_source.py "${{ steps.names.outputs.file }}" "$YT_VERSION" "${{ github.run_number }}" "$url" "${{ inputs.bundle_id || 'com.fakersd.youtube' }}" "${{ inputs.display_name || 'YouTube' }}" "${{ github.repository }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add source.json
