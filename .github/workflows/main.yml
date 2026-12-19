@@ -206,6 +206,10 @@ jobs:
           done
           echo "Tweaks a inyectar: $tweaks"
           cyan -i youtube.ipa -o ${{ steps.names.outputs.file }} -uwef $tweaks -n "${{ inputs.display_name || 'YouTube' }}" -b ${{ inputs.bundle_id || 'com.google.ios.youtube' }}
+          # Quitar datos de licencia de la App Store (SC_Info) y sobrantes de cyan:
+          # pueden hacer que iOS rechace instalar los updates encima.
+          zip -q -d "${{ steps.names.outputs.file }}" 'Payload/*.app/SC_Info/*' 'Payload/*.app/Frameworks/*/SC_Info/*' 'Payload/*.app/cyan.entitlements' || true
+          unzip -l "${{ steps.names.outputs.file }}" | grep -E "SC_Info|cyan.entitlements" || echo "SC_Info quitado"
 
       - name: Upload to GitHub Releases
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
