@@ -134,6 +134,12 @@ static BOOL SHSIsScroll(UIGestureRecognizer *g) {
     return [g isKindOfClass:[UIPanGestureRecognizer class]] || [g isKindOfClass:[UISwipeGestureRecognizer class]];
 }
 
+static BOOL SHSIsLongPress(UIGestureRecognizer *g) {
+    // Incluye gestos personalizados de YouTube que también son "mantener presionado"
+    return [g isKindOfClass:[UILongPressGestureRecognizer class]] ||
+           [g respondsToSelector:NSSelectorFromString(@"minimumPressDuration")];
+}
+
 %hook YTReelContentView
 
 - (void)didMoveToWindow {
@@ -182,11 +188,31 @@ static BOOL SHSIsScroll(UIGestureRecognizer *g) {
 
 // Que nuestro "mantener presionado" gane sobre el menú de YouTube en el Short,
 // pero sin bloquear el deslizar hacia arriba/abajo para cambiar de Short.
+// Apenas tocas un Short (antes de que empiece cualquier gesto) se apagan los
+// "mantener presionado" de YouTube en esa zona, para que el nuestro no tenga
+// que esperar a que el de YouTube termine (eso hacía que el 2x saliera al soltar).
+%new
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    UIGestureRecognizer *mine = objc_getAssociatedObject(self, kSHSGestureKey);
+    if (gestureRecognizer != mine) return YES;
+    for (UIView *v = touch.view; v; v = v.superview) {
+        for (UIGestureRecognizer *g in v.gestureRecognizers) {
+            if (g != mine && SHSIsLongPress(g) && g.enabled) g.enabled = NO;
+        }
+        if (v == self.window) break;
+    }
+    return YES;
+}
+
 %new
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
     if (gestureRecognizer != objc_getAssociatedObject(self, kSHSGestureKey)) return NO;
-    // Todo lo que no sea deslizar espera a que el nuestro falle (o sea, a que sueltes rápido)
-    return !SHSIsScroll(other);
+    return SHSIsLongPress(other);
+}
+
+%new
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRequireFailureOfGestureRecognizer:(UIGestureRecognizer *)other {
+    return NO;
 }
 
 %new
@@ -200,7 +226,7 @@ static BOOL SHSIsScroll(UIGestureRecognizer *g) {
     UIView *hit = [self hitTest:[mine locationInView:self] withEvent:nil] ?: self;
     for (UIView *v = hit; v; v = v.superview) {
         for (UIGestureRecognizer *g in v.gestureRecognizers) {
-            if (g == mine || SHSIsScroll(g) || !g.enabled) continue;
+            if (g == mine || SHSIsScroll(g) || SHSIsLongPress(g) || !g.enabled) continue;
             g.enabled = NO;
             g.enabled = YES;
         }
