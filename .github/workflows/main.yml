@@ -166,10 +166,18 @@ jobs:
 
       - name: Inject tweaks into IPA
         run: |
-          tweaks="ytplus.deb OpenYouTubeSafariExtension.appex"
+          # Si la IPA ya trae YouTube Plus (YTLite.dylib), no se vuelve a meter:
+          # cargarlo dos veces hace que la app se cierre al abrir.
+          if unzip -l youtube.ipa | grep -q -E "Payload/[^/]+\.app/Frameworks/YTLite\.dylib"; then
+            echo "::warning::La IPA ya trae YouTube Plus. Solo se agregan los tweaks propios."
+            tweaks=""
+          else
+            tweaks="ytplus.deb OpenYouTubeSafariExtension.appex"
+          fi
           for f in *.deb; do
-            [ -f "$f" ] && tweaks="$tweaks $f"
+            [ -f "$f" ] && [ "$f" != "ytplus.deb" ] && tweaks="$tweaks $f"
           done
+          echo "Tweaks a inyectar: $tweaks"
           cyan -i youtube.ipa -o ${{ steps.names.outputs.file }} -uwef $tweaks -n "${{ inputs.display_name }}" -b ${{ inputs.bundle_id }}
 
       - name: Upload to GitHub Releases
