@@ -100,7 +100,9 @@ jobs:
 
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: .github
+          sparse-checkout: |
+            .github
+            ShortsHoldSpeed
 
       - name: Build tweaks
         uses: ./.github/actions/build-tweaks

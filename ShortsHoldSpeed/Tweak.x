@@ -1,0 +1,154 @@
+// ShortsHoldSpeed
+// En los Shorts: mantener presionada la pantalla = velocidad 2x.
+// Al soltar, vuelve a la velocidad que tenía antes.
+
+#import <UIKit/UIKit.h>
+#import <objc/runtime.h>
+#import <objc/message.h>
+
+#define HOLD_RATE 2.0f
+#define HOLD_DELAY 0.35 // segundos que hay que mantener antes de acelerar
+
+@interface YTSingleVideoController : NSObject
+@property (nonatomic, assign, readonly) float playbackRate;
+@end
+
+@interface YTPlayerViewController : UIViewController
+@property (nonatomic, assign, readonly) YTSingleVideoController *activeVideo;
+@end
+
+@interface YTReelPlayerViewController : UIViewController
+@property (nonatomic, strong, readwrite) YTPlayerViewController *player;
+@end
+
+@interface YTReelContentView : UIView <UIGestureRecognizerDelegate>
+- (void)shs_handleHold:(UILongPressGestureRecognizer *)gesture;
+@end
+
+static const void *kSHSGestureKey = &kSHSGestureKey;
+static const void *kSHSPrevRateKey = &kSHSPrevRateKey;
+static const void *kSHSBadgeKey = &kSHSBadgeKey;
+
+// Busca el controlador del Short que contiene esta vista
+static YTPlayerViewController *SHSPlayerForView(UIView *view) {
+    UIResponder *r = view;
+    Class reelClass = objc_getClass("YTReelPlayerViewController");
+    while (r) {
+        if (reelClass && [r isKindOfClass:reelClass]) {
+            YTReelPlayerViewController *reel = (YTReelPlayerViewController *)r;
+            if ([reel respondsToSelector:@selector(player)]) return reel.player;
+        }
+        r = r.nextResponder;
+    }
+    return nil;
+}
+
+static float SHSCurrentRate(YTPlayerViewController *player) {
+    YTSingleVideoController *video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
+    float rate = video ? video.playbackRate : 1.0f;
+    return rate > 0 ? rate : 1.0f;
+}
+
+// Cambia la velocidad probando los métodos que usan distintas versiones de YouTube
+static void SHSSetRate(YTPlayerViewController *player, float rate) {
+    if (!player) return;
+    SEL varispeed = NSSelectorFromString(@"varispeedSwitchController:didSelectRate:");
+    SEL setRate = NSSelectorFromString(@"setPlaybackRate:");
+    if ([player respondsToSelector:varispeed]) {
+        ((void (*)(id, SEL, id, float))objc_msgSend)(player, varispeed, nil, rate);
+    } else if ([player respondsToSelector:setRate]) {
+        ((void (*)(id, SEL, CGFloat))objc_msgSend)(player, setRate, (CGFloat)rate);
+    } else {
+        id video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
+        if ([video respondsToSelector:setRate]) {
+            ((void (*)(id, SEL, float))objc_msgSend)(video, setRate, rate);
+        }
+    }
+}
+
+// Etiqueta "2x ▶▶" que aparece arriba mientras se mantiene presionado
+static UILabel *SHSBadge(UIView *host) {
+    UILabel *badge = objc_getAssociatedObject(host, kSHSBadgeKey);
+    if (!badge) {
+        badge = [[UILabel alloc] init];
+        badge.text = @"  2x ▶▶  ";
+        badge.font = [UIFont boldSystemFontOfSize:15];
+        badge.textColor = UIColor.whiteColor;
+        badge.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55];
+        badge.layer.cornerRadius = 15;
+        badge.layer.masksToBounds = YES;
+        badge.textAlignment = NSTextAlignmentCenter;
+        badge.alpha = 0;
+        badge.userInteractionEnabled = NO;
+        objc_setAssociatedObject(host, kSHSBadgeKey, badge, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (badge.superview != host) [host addSubview:badge];
+    [badge sizeToFit];
+    CGRect f = badge.frame;
+    f.size.height = 30;
+    f.origin.x = (host.bounds.size.width - f.size.width) / 2.0;
+    f.origin.y = host.safeAreaInsets.top + 60;
+    badge.frame = f;
+    [host bringSubviewToFront:badge];
+    return badge;
+}
+
+%hook YTReelContentView
+
+- (void)didMoveToWindow {
+    %orig;
+    if (!self.window || objc_getAssociatedObject(self, kSHSGestureKey)) return;
+
+    UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(shs_handleHold:)];
+    hold.minimumPressDuration = HOLD_DELAY;
+    hold.numberOfTouchesRequired = 1;
+    hold.cancelsTouchesInView = YES;
+    hold.delegate = self;
+    [self addGestureRecognizer:hold];
+    objc_setAssociatedObject(self, kSHSGestureKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+%new
+- (void)shs_handleHold:(UILongPressGestureRecognizer *)gesture {
+    YTPlayerViewController *player = SHSPlayerForView(self);
+    if (!player) return;
+
+    switch (gesture.state) {
+        case UIGestureRecognizerStateBegan: {
+            objc_setAssociatedObject(self, kSHSPrevRateKey, @(SHSCurrentRate(player)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SHSSetRate(player, HOLD_RATE);
+            [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+            UILabel *badge = SHSBadge(self);
+            [UIView animateWithDuration:0.15 animations:^{ badge.alpha = 1; }];
+            break;
+        }
+        case UIGestureRecognizerStateEnded:
+        case UIGestureRecognizerStateCancelled:
+        case UIGestureRecognizerStateFailed: {
+            NSNumber *prev = objc_getAssociatedObject(self, kSHSPrevRateKey);
+            if (!prev) break; // nunca llegó a acelerar
+            SHSSetRate(player, prev.floatValue);
+            objc_setAssociatedObject(self, kSHSPrevRateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            UILabel *badge = objc_getAssociatedObject(self, kSHSBadgeKey);
+            [UIView animateWithDuration:0.15 animations:^{ badge.alpha = 0; }];
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+// Que nuestro "mantener presionado" gane sobre el de YouTube en el Short,
+// pero sin bloquear el deslizar hacia arriba/abajo.
+%new
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
+    if (gestureRecognizer != objc_getAssociatedObject(self, kSHSGestureKey)) return NO;
+    return [other isKindOfClass:[UILongPressGestureRecognizer class]];
+}
+
+%new
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return [other isKindOfClass:[UIPanGestureRecognizer class]];
+}
+
+%end
