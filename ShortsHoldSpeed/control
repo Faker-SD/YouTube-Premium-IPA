@@ -1,7 +1,7 @@
 Package: com.custom.shortsholdspeed
 Name: ShortsHoldSpeed
 Depends: mobilesubstrate
-Version: 1.4.0
+Version: 2.0.0
 Architecture: iphoneos-arm
 Description: Mantener presionado en Shorts para ver a 2x
 Maintainer: custom

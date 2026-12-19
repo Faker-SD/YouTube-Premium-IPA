@@ -21,32 +21,13 @@
 @property (nonatomic, strong, readwrite) YTPlayerViewController *player;
 @end
 
-@interface YTReelContentView : UIView <UIGestureRecognizerDelegate>
+@interface YTReelPlayerViewController (SHS) <UIGestureRecognizerDelegate>
 - (void)shs_handleHold:(UILongPressGestureRecognizer *)gesture;
-- (void)shs_cancelOtherGestures:(UIGestureRecognizer *)mine;
 @end
 
 static const void *kSHSGestureKey = &kSHSGestureKey;
 static const void *kSHSPrevRateKey = &kSHSPrevRateKey;
 static const void *kSHSBadgeKey = &kSHSBadgeKey;
-
-// Busca el controlador del Short que contiene esta vista
-static YTPlayerViewController *SHSPlayerForView(UIView *view) {
-    UIResponder *r = view;
-    Class reelClass = objc_getClass("YTReelPlayerViewController");
-    while (r) {
-        if (reelClass && [r isKindOfClass:reelClass]) {
-            YTReelPlayerViewController *reel = (YTReelPlayerViewController *)r;
-            if ([reel respondsToSelector:@selector(player)]) {
-                id p = reel.player;
-                Class pc = objc_getClass("YTPlayerViewController");
-                return (p && pc && [p isKindOfClass:pc]) ? p : nil;
-            }
-        }
-        r = r.nextResponder;
-    }
-    return nil;
-}
 
 // YouTube cambia entre versiones si la velocidad es float o double.
 // Se revisa la firma real del método para mandar/leer el tipo correcto
@@ -140,57 +121,73 @@ static BOOL SHSIsLongPress(UIGestureRecognizer *g) {
            [g respondsToSelector:NSSelectorFromString(@"minimumPressDuration")];
 }
 
-%hook YTReelContentView
+// El gesto va en la vista del reproductor de Shorts (YTReelPlayerViewController),
+// que es una por Short y cubre toda la pantalla. Antes iba en una vista interna
+// que YouTube recicla, y por eso a veces no respondía.
+static YTPlayerViewController *SHSPlayerOf(YTReelPlayerViewController *reel) {
+    if (![reel respondsToSelector:@selector(player)]) return nil;
+    id p = reel.player;
+    Class pc = objc_getClass("YTPlayerViewController");
+    return (p && pc && [p isKindOfClass:pc]) ? p : nil;
+}
 
-- (void)didMoveToWindow {
+static void SHSStop(YTReelPlayerViewController *reel) {
+    NSNumber *prev = objc_getAssociatedObject(reel, kSHSPrevRateKey);
+    if (!prev) return; // nunca llegó a acelerar
+    SHSSetRate(SHSPlayerOf(reel), prev.floatValue);
+    objc_setAssociatedObject(reel, kSHSPrevRateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UILabel *badge = objc_getAssociatedObject(reel.view, kSHSBadgeKey);
+    [UIView animateWithDuration:0.15 animations:^{ badge.alpha = 0; }];
+}
+
+%hook YTReelPlayerViewController
+
+- (void)viewDidLoad {
     %orig;
-    if (!self.window || objc_getAssociatedObject(self, kSHSGestureKey)) return;
-
+    if (objc_getAssociatedObject(self, kSHSGestureKey)) return;
     UILongPressGestureRecognizer *hold = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(shs_handleHold:)];
     hold.minimumPressDuration = HOLD_DELAY;
     hold.numberOfTouchesRequired = 1;
     hold.cancelsTouchesInView = YES;
-    hold.delegate = self;
-    [self addGestureRecognizer:hold];
+    // YouTube no recibe el toque hasta saber si es "mantener presionado":
+    // así no pausa ni muestra la barra mientras aceleras. Un toque rápido
+    // se le pasa a YouTube normal al soltar.
+    hold.delaysTouchesBegan = YES;
+    hold.delegate = (id<UIGestureRecognizerDelegate>)self;
+    [self.view addGestureRecognizer:hold];
     objc_setAssociatedObject(self, kSHSGestureKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    SHSStop(self);
+    %orig;
 }
 
 %new
 - (void)shs_handleHold:(UILongPressGestureRecognizer *)gesture {
-    YTPlayerViewController *player = SHSPlayerForView(self);
-    if (!player) return;
-
     switch (gesture.state) {
         case UIGestureRecognizerStateBegan: {
-            [self shs_cancelOtherGestures:gesture];
+            YTPlayerViewController *player = SHSPlayerOf(self);
+            if (!player) return;
             objc_setAssociatedObject(self, kSHSPrevRateKey, @(SHSCurrentRate(player)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             SHSSetRate(player, HOLD_RATE);
             [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
-            UILabel *badge = SHSBadge(self);
+            UILabel *badge = SHSBadge(self.view);
             [UIView animateWithDuration:0.15 animations:^{ badge.alpha = 1; }];
             break;
         }
         case UIGestureRecognizerStateEnded:
         case UIGestureRecognizerStateCancelled:
-        case UIGestureRecognizerStateFailed: {
-            NSNumber *prev = objc_getAssociatedObject(self, kSHSPrevRateKey);
-            if (!prev) break; // nunca llegó a acelerar
-            SHSSetRate(player, prev.floatValue);
-            objc_setAssociatedObject(self, kSHSPrevRateKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            UILabel *badge = objc_getAssociatedObject(self, kSHSBadgeKey);
-            [UIView animateWithDuration:0.15 animations:^{ badge.alpha = 0; }];
+        case UIGestureRecognizerStateFailed:
+            SHSStop(self);
             break;
-        }
         default:
             break;
     }
 }
 
-// Que nuestro "mantener presionado" gane sobre el menú de YouTube en el Short,
-// pero sin bloquear el deslizar hacia arriba/abajo para cambiar de Short.
-// Apenas tocas un Short (antes de que empiece cualquier gesto) se apagan los
-// "mantener presionado" de YouTube en esa zona, para que el nuestro no tenga
-// que esperar a que el de YouTube termine (eso hacía que el 2x saliera al soltar).
+// Apenas tocas, se apagan los "mantener presionado" de YouTube en esa zona,
+// para que el nuestro no tenga que esperar a que el de YouTube termine.
 %new
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
     UIGestureRecognizer *mine = objc_getAssociatedObject(self, kSHSGestureKey);
@@ -199,7 +196,7 @@ static BOOL SHSIsLongPress(UIGestureRecognizer *g) {
         for (UIGestureRecognizer *g in v.gestureRecognizers) {
             if (g != mine && SHSIsLongPress(g) && g.enabled) g.enabled = NO;
         }
-        if (v == self.window) break;
+        if (v == self.view) break;
     }
     return YES;
 }
@@ -215,23 +212,10 @@ static BOOL SHSIsLongPress(UIGestureRecognizer *g) {
     return NO;
 }
 
+// Deslizar para cambiar de Short sigue funcionando
 %new
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
     return SHSIsScroll(other);
-}
-
-// Cancela cualquier otro gesto (como el menú de YouTube) que esté por activarse
-%new
-- (void)shs_cancelOtherGestures:(UIGestureRecognizer *)mine {
-    UIView *hit = [self hitTest:[mine locationInView:self] withEvent:nil] ?: self;
-    for (UIView *v = hit; v; v = v.superview) {
-        for (UIGestureRecognizer *g in v.gestureRecognizers) {
-            if (g == mine || SHSIsScroll(g) || SHSIsLongPress(g) || !g.enabled) continue;
-            g.enabled = NO;
-            g.enabled = YES;
-        }
-        if (v == self.window) break;
-    }
 }
 
 %end
