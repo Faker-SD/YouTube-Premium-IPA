@@ -36,7 +36,11 @@ static YTPlayerViewController *SHSPlayerForView(UIView *view) {
     while (r) {
         if (reelClass && [r isKindOfClass:reelClass]) {
             YTReelPlayerViewController *reel = (YTReelPlayerViewController *)r;
-            if ([reel respondsToSelector:@selector(player)]) return reel.player;
+            if ([reel respondsToSelector:@selector(player)]) {
+                id p = reel.player;
+                Class pc = objc_getClass("YTPlayerViewController");
+                return (p && pc && [p isKindOfClass:pc]) ? p : nil;
+            }
         }
         r = r.nextResponder;
     }
@@ -44,25 +48,30 @@ static YTPlayerViewController *SHSPlayerForView(UIView *view) {
 }
 
 static float SHSCurrentRate(YTPlayerViewController *player) {
-    YTSingleVideoController *video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
-    float rate = video ? video.playbackRate : 1.0f;
-    return rate > 0 ? rate : 1.0f;
+    float rate = 1.0f;
+    @try {
+        YTSingleVideoController *video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
+        if ([video respondsToSelector:@selector(playbackRate)]) rate = video.playbackRate;
+    } @catch (NSException *e) {}
+    return (rate > 0 && rate < 2.0f) ? rate : 1.0f;
 }
 
-// Cambia la velocidad probando los métodos que usan distintas versiones de YouTube
+// Cambia la velocidad igual que YouTube Plus: setPlaybackRate: en el reproductor.
+// Todo va protegido para que un cambio interno de YouTube no cierre la app.
 static void SHSSetRate(YTPlayerViewController *player, float rate) {
     if (!player) return;
-    SEL varispeed = NSSelectorFromString(@"varispeedSwitchController:didSelectRate:");
-    SEL setRate = NSSelectorFromString(@"setPlaybackRate:");
-    if ([player respondsToSelector:varispeed]) {
-        ((void (*)(id, SEL, id, float))objc_msgSend)(player, varispeed, nil, rate);
-    } else if ([player respondsToSelector:setRate]) {
-        ((void (*)(id, SEL, CGFloat))objc_msgSend)(player, setRate, (CGFloat)rate);
-    } else {
+    SEL setRate = @selector(setPlaybackRate:);
+    @try {
+        if ([player respondsToSelector:setRate]) {
+            ((void (*)(id, SEL, CGFloat))objc_msgSend)(player, setRate, (CGFloat)rate);
+            return;
+        }
         id video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
         if ([video respondsToSelector:setRate]) {
             ((void (*)(id, SEL, float))objc_msgSend)(video, setRate, rate);
         }
+    } @catch (NSException *e) {
+        NSLog(@"[ShortsHoldSpeed] no se pudo cambiar la velocidad: %@", e);
     }
 }
 
