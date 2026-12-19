@@ -1,6 +1,14 @@
 name: Create YouTube Plus app
 
 on:
+  # Build automático cuando se cambian los tweaks propios o el workflow
+  push:
+    branches: [main]
+    paths:
+      - "ShortsHoldSpeed/**"
+      - ".github/workflows/main.yml"
+      - ".github/actions/**"
+      - ".github/scripts/**"
   workflow_dispatch:
     inputs:
       enable_youpip:
@@ -46,9 +54,9 @@ on:
         default: false
 
       ipa_url:
-        description: "URL to the decrypted IPA file"
+        description: "URL to the decrypted IPA file (vacío = usar la IPA base guardada)"
         default: ""
-        required: true
+        required: false
         type: string
 
       tweak_version:
@@ -94,6 +102,7 @@ jobs:
 
     steps:
       - name: Hide sensitive inputs
+        if: github.event_name == 'workflow_dispatch'
         uses: levibostian/action-hide-sensitive-inputs@39cfbde19b3251728d2357dd0648172d1202c1ee # v1
         with:
           exclude_inputs: bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_localization,info_note,tweak_version
@@ -114,7 +123,7 @@ jobs:
           enable_ytabc: ${{ inputs.enable_ytabc }}
           enable_demc: ${{ inputs.enable_demc }}
           enable_localization: ${{ inputs.enable_localization }}
-          tweak_version: ${{ inputs.tweak_version }}
+          tweak_version: ${{ inputs.tweak_version || '6.0' }}
           tweak_url: ${{ inputs.tweak_url }}
 
       - name: Set release names
@@ -125,18 +134,33 @@ jobs:
             echo "tag=ytp-beta-${{ github.run_number }}" >> $GITHUB_OUTPUT
             echo "title=YouTubePlus Beta (${{ github.run_number }})" >> $GITHUB_OUTPUT
           else
-            echo "file=YouTubePlus_${{ inputs.tweak_version }}.ipa" >> $GITHUB_OUTPUT
+            echo "file=YouTubePlus_${{ inputs.tweak_version || '6.0' }}.ipa" >> $GITHUB_OUTPUT
             echo "tag=ytp-${{ github.run_number }}" >> $GITHUB_OUTPUT
-            echo "title=YouTubePlus v${{ inputs.tweak_version }} (${{ github.run_number }})" >> $GITHUB_OUTPUT
+            echo "title=YouTubePlus v${{ inputs.tweak_version || '6.0' }} (${{ github.run_number }})" >> $GITHUB_OUTPUT
           fi
 
       - name: Download and validate IPA
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          wget "${{ inputs.ipa_url }}" --no-verbose --tries=3 --retry-connrefused -O youtube.ipa
+          if [ -n "${{ inputs.ipa_url }}" ]; then
+            wget "${{ inputs.ipa_url }}" --no-verbose --tries=3 --retry-connrefused -O youtube.ipa
+            SAVE_BASE=1
+          else
+            echo "Sin link: usando la IPA base guardada en la release 'base-ipa'"
+            gh release download base-ipa -p youtube.ipa -R "${{ github.repository }}"
+          fi
           file_type=$(file --mime-type -b youtube.ipa)
           if [[ "$file_type" != "application/x-ios-app" && "$file_type" != "application/zip" ]]; then
             echo "::error::Validation failed: The downloaded file is not a valid IPA. Detected type: $file_type."
             exit 1
+          fi
+          # Guarda la IPA base para los próximos builds automáticos
+          if [ "${SAVE_BASE:-0}" = "1" ]; then
+            gh release view base-ipa -R "${{ github.repository }}" >/dev/null 2>&1 || \
+              gh release create base-ipa -R "${{ github.repository }}" --prerelease --latest=false \
+                --title "IPA base (no instalar)" --notes "IPA original usada para los builds automáticos."
+            gh release upload base-ipa youtube.ipa --clobber -R "${{ github.repository }}"
           fi
 
       - name: Patch Info.plist
@@ -176,7 +200,7 @@ jobs:
             [ -f "$f" ] && [ "$f" != "ytplus.deb" ] && tweaks="$tweaks $f"
           done
           echo "Tweaks a inyectar: $tweaks"
-          cyan -i youtube.ipa -o ${{ steps.names.outputs.file }} -uwef $tweaks -n "${{ inputs.display_name }}" -b ${{ inputs.bundle_id }}
+          cyan -i youtube.ipa -o ${{ steps.names.outputs.file }} -uwef $tweaks -n "${{ inputs.display_name || 'YouTube' }}" -b ${{ inputs.bundle_id || 'com.google.ios.youtube' }}
 
       - name: Upload to GitHub Releases
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
@@ -190,7 +214,7 @@ jobs:
       - name: Update Feather source (source.json)
         run: |
           url="https://github.com/${{ github.repository }}/releases/download/${{ steps.names.outputs.tag }}/${{ steps.names.outputs.file }}"
-          python3 .github/scripts/update_source.py "${{ steps.names.outputs.file }}" "$YT_VERSION" "${{ github.run_number }}" "$url" "${{ inputs.bundle_id }}" "${{ inputs.display_name }}" "${{ github.repository }}"
+          python3 .github/scripts/update_source.py "${{ steps.names.outputs.file }}" "$YT_VERSION" "${{ github.run_number }}" "$url" "${{ inputs.bundle_id || 'com.google.ios.youtube' }}" "${{ inputs.display_name || 'YouTube' }}" "${{ github.repository }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add source.json

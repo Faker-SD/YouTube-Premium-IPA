@@ -152,3 +152,16 @@ static UILabel *SHSBadge(UIView *host) {
 }
 
 %end
+
+// Return YouTube Dislike: deja el aviso de "enviar tus likes/dislikes"
+// respondido como "Cancel" para que no vuelva a salir al abrir la app.
+// Los dislikes se siguen mostrando; solo no se envían tus votos.
+%ctor {
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (![d boolForKey:@"RYD-DID-SHOW-VOTE-SUBMISSION-ALERT"]) {
+        [d setBool:YES forKey:@"RYD-DID-SHOW-VOTE-SUBMISSION-ALERT"];
+        if (![d objectForKey:@"RYD-VOTE-SUBMISSION"]) {
+            [d setBool:NO forKey:@"RYD-VOTE-SUBMISSION"];
+        }
+    }
+}
