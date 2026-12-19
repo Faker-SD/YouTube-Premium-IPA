@@ -10,6 +10,14 @@
       "versions": [
         {
           "version": "21.13.6",
+          "buildVersion": "2",
+          "date": "2026-12-19T06:55:03Z",
+          "localizedDescription": "Build #2 (YouTube 21.13.6)",
+          "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-2/YouTubePlus_6.0.ipa",
+          "size": 129186417
+        },
+        {
+          "version": "21.13.6",
           "buildVersion": "21.13.6",
           "date": "2026-12-19T06:45:43Z",
           "localizedDescription": "Build #1 (YouTube 21.13.6)",
@@ -25,9 +33,9 @@
       "tintColor": "#FF0033",
       "category": "entertainment",
       "version": "21.13.6",
-      "versionDate": "2026-12-19T06:45:43Z",
-      "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-1/YouTubePlus_6.0.ipa",
-      "size": 140404713
+      "versionDate": "2026-12-19T06:55:03Z",
+      "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-2/YouTubePlus_6.0.ipa",
+      "size": 129186417
     }
   ],
   "news": []
