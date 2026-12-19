@@ -7,7 +7,7 @@
 #import <objc/message.h>
 
 #define HOLD_RATE 2.0f
-#define HOLD_DELAY 0.35 // segundos que hay que mantener antes de acelerar
+#define HOLD_DELAY 0.25 // segundos que hay que mantener antes de acelerar
 
 @interface YTSingleVideoController : NSObject
 @property (nonatomic, assign, readonly) float playbackRate;
@@ -23,6 +23,7 @@
 
 @interface YTReelContentView : UIView <UIGestureRecognizerDelegate>
 - (void)shs_handleHold:(UILongPressGestureRecognizer *)gesture;
+- (void)shs_cancelOtherGestures:(UIGestureRecognizer *)mine;
 @end
 
 static const void *kSHSGestureKey = &kSHSGestureKey;
@@ -129,6 +130,10 @@ static UILabel *SHSBadge(UIView *host) {
     return badge;
 }
 
+static BOOL SHSIsScroll(UIGestureRecognizer *g) {
+    return [g isKindOfClass:[UIPanGestureRecognizer class]] || [g isKindOfClass:[UISwipeGestureRecognizer class]];
+}
+
 %hook YTReelContentView
 
 - (void)didMoveToWindow {
@@ -151,6 +156,7 @@ static UILabel *SHSBadge(UIView *host) {
 
     switch (gesture.state) {
         case UIGestureRecognizerStateBegan: {
+            [self shs_cancelOtherGestures:gesture];
             objc_setAssociatedObject(self, kSHSPrevRateKey, @(SHSCurrentRate(player)), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             SHSSetRate(player, HOLD_RATE);
             [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
@@ -174,17 +180,32 @@ static UILabel *SHSBadge(UIView *host) {
     }
 }
 
-// Que nuestro "mantener presionado" gane sobre el de YouTube en el Short,
-// pero sin bloquear el deslizar hacia arriba/abajo.
+// Que nuestro "mantener presionado" gane sobre el menú de YouTube en el Short,
+// pero sin bloquear el deslizar hacia arriba/abajo para cambiar de Short.
 %new
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldBeRequiredToFailByGestureRecognizer:(UIGestureRecognizer *)other {
     if (gestureRecognizer != objc_getAssociatedObject(self, kSHSGestureKey)) return NO;
-    return [other isKindOfClass:[UILongPressGestureRecognizer class]];
+    // Todo lo que no sea deslizar espera a que el nuestro falle (o sea, a que sueltes rápido)
+    return !SHSIsScroll(other);
 }
 
 %new
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
-    return [other isKindOfClass:[UIPanGestureRecognizer class]];
+    return SHSIsScroll(other);
+}
+
+// Cancela cualquier otro gesto (como el menú de YouTube) que esté por activarse
+%new
+- (void)shs_cancelOtherGestures:(UIGestureRecognizer *)mine {
+    UIView *hit = [self hitTest:[mine locationInView:self] withEvent:nil] ?: self;
+    for (UIView *v = hit; v; v = v.superview) {
+        for (UIGestureRecognizer *g in v.gestureRecognizers) {
+            if (g == mine || SHSIsScroll(g) || !g.enabled) continue;
+            g.enabled = NO;
+            g.enabled = YES;
+        }
+        if (v == self.window) break;
+    }
 }
 
 %end
