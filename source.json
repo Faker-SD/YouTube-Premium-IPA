@@ -4,6 +4,30 @@
   "sourceURL": "https://raw.githubusercontent.com/Faker-SD/YouTube-Premium-IPA/main/source.json",
   "iconURL": "https://raw.githubusercontent.com/Faker-SD/YouTube-Premium-IPA/main/Resources/icon.png",
   "tintColor": "#FF0033",
-  "apps": [],
+  "apps": [
+    {
+      "bundleIdentifier": "com.fakersd.youtube",
+      "versions": [
+        {
+          "version": "21.13.6.12",
+          "date": "2026-12-19T15:33:54Z",
+          "localizedDescription": "Build #12 (YouTube 21.13.6)",
+          "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-12/YouTubePlus_6.0.ipa",
+          "size": 126552584
+        }
+      ],
+      "name": "YouTube",
+      "developerName": "Faker-SD",
+      "subtitle": "YouTube Plus + 2x al mantener presionado en Shorts",
+      "localizedDescription": "YouTube con YouTube Plus y mantener presionado en Shorts para ver a 2x.",
+      "iconURL": "https://raw.githubusercontent.com/Faker-SD/YouTube-Premium-IPA/main/Resources/icon.png",
+      "tintColor": "#FF0033",
+      "category": "entertainment",
+      "version": "21.13.6.12",
+      "versionDate": "2026-12-19T15:33:54Z",
+      "downloadURL": "https://github.com/Faker-SD/YouTube-Premium-IPA/releases/download/ytp-12/YouTubePlus_6.0.ipa",
+      "size": 126552584
+    }
+  ],
   "news": []
 }
