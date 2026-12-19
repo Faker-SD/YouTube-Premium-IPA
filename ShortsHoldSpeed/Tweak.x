@@ -47,29 +47,56 @@ static YTPlayerViewController *SHSPlayerForView(UIView *view) {
     return nil;
 }
 
+// YouTube cambia entre versiones si la velocidad es float o double.
+// Se revisa la firma real del método para mandar/leer el tipo correcto
+// (mandar el tipo equivocado da un valor ~0 = cámara lenta).
+static BOOL SHSCallSetRate(id obj, float rate) {
+    SEL sel = @selector(setPlaybackRate:);
+    if (!obj || ![obj respondsToSelector:sel]) return NO;
+    NSMethodSignature *sig = [obj methodSignatureForSelector:sel];
+    const char *t = sig.numberOfArguments >= 3 ? [sig getArgumentTypeAtIndex:2] : NULL;
+    if (!t) return NO;
+    if (t[0] == 'f') {
+        ((void (*)(id, SEL, float))objc_msgSend)(obj, sel, rate);
+    } else if (t[0] == 'd') {
+        ((void (*)(id, SEL, double))objc_msgSend)(obj, sel, (double)rate);
+    } else {
+        return NO;
+    }
+    return YES;
+}
+
+static float SHSReadRate(id obj, SEL sel) {
+    if (!obj || ![obj respondsToSelector:sel]) return 0;
+    NSMethodSignature *sig = [obj methodSignatureForSelector:sel];
+    const char *t = sig.methodReturnType;
+    if (!t) return 0;
+    if (t[0] == 'f') return ((float (*)(id, SEL))objc_msgSend)(obj, sel);
+    if (t[0] == 'd') return (float)((double (*)(id, SEL))objc_msgSend)(obj, sel);
+    return 0;
+}
+
 static float SHSCurrentRate(YTPlayerViewController *player) {
-    float rate = 1.0f;
+    float rate = 0;
     @try {
-        YTSingleVideoController *video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
-        if ([video respondsToSelector:@selector(playbackRate)]) rate = video.playbackRate;
+        rate = SHSReadRate(player, NSSelectorFromString(@"currentPlaybackRate"));
+        if (rate <= 0) {
+            id video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
+            rate = SHSReadRate(video, @selector(playbackRate));
+        }
     } @catch (NSException *e) {}
-    return (rate > 0 && rate < 2.0f) ? rate : 1.0f;
+    // Si la velocidad guardada es rara (ej. quedó lenta por el bug anterior), volver a normal.
+    return (rate >= 0.5f && rate < 2.0f) ? rate : 1.0f;
 }
 
 // Cambia la velocidad igual que YouTube Plus: setPlaybackRate: en el reproductor.
 // Todo va protegido para que un cambio interno de YouTube no cierre la app.
 static void SHSSetRate(YTPlayerViewController *player, float rate) {
     if (!player) return;
-    SEL setRate = @selector(setPlaybackRate:);
     @try {
-        if ([player respondsToSelector:setRate]) {
-            ((void (*)(id, SEL, CGFloat))objc_msgSend)(player, setRate, (CGFloat)rate);
-            return;
-        }
+        if (SHSCallSetRate(player, rate)) return;
         id video = [player respondsToSelector:@selector(activeVideo)] ? player.activeVideo : nil;
-        if ([video respondsToSelector:setRate]) {
-            ((void (*)(id, SEL, float))objc_msgSend)(video, setRate, rate);
-        }
+        SHSCallSetRate(video, rate);
     } @catch (NSException *e) {
         NSLog(@"[ShortsHoldSpeed] no se pudo cambiar la velocidad: %@", e);
     }
