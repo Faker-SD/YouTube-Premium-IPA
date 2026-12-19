@@ -150,8 +150,6 @@ jobs:
               info = plistlib.load(f)
           info.pop('UIDesignRequiresCompatibility', None)
           info['NSFaceIDUsageDescription'] = 'Face ID is required to authenticate.'
-          # Número de build único para que Feather detecte cada update
-          info['CFBundleVersion'] = '${{ github.run_number }}'
           with open(path, 'wb') as f:
               plistlib.dump(info, f, fmt=plistlib.FMT_BINARY)
           with open(os.environ['GITHUB_ENV'], 'a') as env:

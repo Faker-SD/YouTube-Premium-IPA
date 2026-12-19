@@ -43,22 +43,20 @@ app.update({
     "category": "entertainment",
 })
 
-# version = versión de YouTube; buildVersion = número de build.
-# El workflow pone ese mismo número como CFBundleVersion dentro de la IPA,
-# así Feather/AltStore ven un build nuevo como update y no marcan update falso
-# después de instalarlo.
-version = yt_version
+# Feather detecta updates comparando este texto con la versión que instaló
+# desde la fuente, así que basta con que sea único por build (ej. 21.13.6-b3).
+# No se toca el Info.plist de la app: cambiar CFBundleVersion rompe el login.
+version = f"{yt_version}-b{build}"
 date = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 entry = {
     "version": version,
-    "buildVersion": build,
     "date": date,
     "localizedDescription": f"Build #{build} (YouTube {yt_version})",
     "downloadURL": url,
     "size": os.path.getsize(ipa),
 }
 
-versions = [v for v in app.get("versions", []) if str(v.get("buildVersion")) != build]
+versions = [v for v in app.get("versions", []) if v.get("version") != version]
 app["versions"] = ([entry] + versions)[:10]
 
 # Campos "legacy" que leen versiones viejas de Feather/AltStore
